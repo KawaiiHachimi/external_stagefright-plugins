@@ -79,7 +79,7 @@ private:
     void popPendingWork(const std::unique_ptr<C2Work>& work);
     void prunePendingWorksUntil(const std::unique_ptr<C2Work>& work);
 
-#ifdef CONFIG_VAAPI
+#if CONFIG_VAAPI
     void openDecoderVAAPI();
     void deInitDecoderVAAPI();
     int getBufferVAAPI(AVHWFramesContext* ctx, AVFrame* frame, bool forceAllocator = false);
@@ -93,7 +93,7 @@ private:
     int32_t mVppWidth = 0;
     int32_t mVppHeight = 0;
     // Helper to clean up VPP resources
-    void destroyVppContext();    
+    void destroyVppContext();
     // The optimized converter function
     int vaapi_vpp_convert(AVFrame *src, AVFrame *dst);
 #endif
