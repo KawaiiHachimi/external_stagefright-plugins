@@ -1,5 +1,6 @@
 #define DEBUG_HWACCEL 0
 #define LOG_TAG "HWACCEL"
+#include <stdbool.h>
 #include <cutils/log.h>
 #include <cutils/properties.h>
 
@@ -7,9 +8,100 @@
 #include "ffmpeg_hwaccel.h"
 #include "libavutil/opt.h"
 
+#if CONFIG_VAAPI
+#include <va/va.h>
+#include <va/va_android.h>
+
+#define VAAPI_FAKE_DISPLAY 0xdeada01d
+
+bool is_hwaccel_available(enum AVCodecID codec_id) {
+    VADisplay dpy = vaGetDisplay((void *) &(int){VAAPI_FAKE_DISPLAY});
+    VAProfile *profiles;
+    VAEntrypoint *entrypoints;
+    VAStatus status;
+
+    int libva_version[2], num_profiles, num_entrypoints, num_entries = 0;
+
+    if ((status = vaInitialize(dpy, &libva_version[0], &libva_version[1])) != VA_STATUS_SUCCESS) {
+        ALOGE("vaInitialize() failed: %i", status);
+        return false;
+    }
+
+    ALOGI("VA-API version %i.%i", libva_version[0], libva_version[1]);
+
+    profiles = alloca(vaMaxNumProfiles(dpy) * sizeof(VAProfile));
+    entrypoints = alloca(vaMaxNumEntrypoints(dpy) * sizeof(VAEntrypoint));
+
+    if ((status = vaQueryConfigProfiles(dpy, profiles, &num_profiles)) != VA_STATUS_SUCCESS) {
+        ALOGW("vaQueryConfigProfiles() failed: %i", status);
+        return false;
+    }
+
+    bool found = false;
+
+    for (int i = 0; (i < num_profiles && !found); i++) {
+        if ((status = vaQueryConfigEntrypoints(dpy, profiles[i], entrypoints, &num_entrypoints)) != VA_STATUS_SUCCESS) {
+            ALOGW("vaQueryConfigEntrypoints() failed: %i", status);
+            return false;
+        }
+
+        for (int j = 0; j < num_entrypoints; j++) {
+            if (entrypoints[j] != VAEntrypointVLD) continue;
+
+            switch (profiles[i]) {
+                case VAProfileMPEG2Simple:
+                case VAProfileMPEG2Main:
+                    if (codec_id == AV_CODEC_ID_MPEG2VIDEO) found = true;
+                    break;
+                case VAProfileMPEG4Simple:
+                case VAProfileMPEG4AdvancedSimple:
+                case VAProfileMPEG4Main:
+                    if (codec_id == AV_CODEC_ID_MPEG4) found = true;
+                    break;
+                case VAProfileH263Baseline:
+                    if (codec_id == AV_CODEC_ID_H263) found = true;
+                    break;
+                case VAProfileH264Main:
+                case VAProfileH264High:
+                    if (codec_id == AV_CODEC_ID_H264) found = true;
+                    break;
+                case VAProfileHEVCMain:
+                    if (codec_id == AV_CODEC_ID_HEVC) found = true;
+                    break;
+                case VAProfileVP8Version0_3:
+                    if (codec_id == AV_CODEC_ID_VP8) found = true;
+                    break;
+                case VAProfileVP9Profile0:
+                case VAProfileVP9Profile1:
+                case VAProfileVP9Profile2:
+                case VAProfileVP9Profile3:
+                    if (codec_id == AV_CODEC_ID_VP9) found = true;
+                    break;
+                case VAProfileAV1Profile0:
+                case VAProfileAV1Profile1:
+                    if (codec_id == AV_CODEC_ID_AV1) found = true;
+                    break;
+                default:
+                    continue;
+            }
+        }
+    }
+
+    vaTerminate(dpy);
+    return found;
+}
+#endif
+
 int ffmpeg_hwaccel_init(AVCodecContext *avctx) {
     if (!property_get_bool("media.sf.hwaccel", 0))
         return 0;
+
+#if CONFIG_VAAPI
+    if (!is_hwaccel_available(avctx->codec_id)) {
+        ALOGW("ffmpeg_hwaccel_init: no hwaccel support available for codec %s", avcodec_get_name(avctx->codec_id));
+        return 1;
+    }
+#endif
 
     // Find codec information. At this point, AVCodecContext.codec may not be
     // set yet, so retrieve our own version using AVCodecContext.codec_id.

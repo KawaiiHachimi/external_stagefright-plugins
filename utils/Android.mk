@@ -12,6 +12,11 @@ LOCAL_SHARED_LIBRARIES += \
 	libcutils         \
 	liblog
 
+ifeq ($(CONFIG_VAAPI),yes)
+LOCAL_HEADER_LIBRARIES := libva_headers
+LOCAL_SHARED_LIBRARIES += libva libva-android
+endif
+
 LOCAL_MODULE := libffmpeg_utils
 
 LOCAL_EXPORT_C_INCLUDE_DIRS := $(LOCAL_PATH)
