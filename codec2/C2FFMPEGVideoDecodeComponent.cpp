@@ -206,7 +206,37 @@ c2_status_t C2FFMPEGVideoDecodeComponent::openDecoder() {
         mCtx->flags2 |= AV_CODEC_FLAG2_FAST;
     }
 
-    ffmpeg_hwaccel_init(mCtx);
+    std::string decoder_string = "";
+
+    if (base::GetBoolProperty("media.sf.hwaccel", true)) {
+        switch (mCtx->codec_id) {
+            case AV_CODEC_ID_MPEG2VIDEO:
+                decoder_string = "mpeg2.decoder";
+                break;
+            case AV_CODEC_ID_MPEG4:
+                decoder_string = "mpeg4.decoder";
+                break;
+            case AV_CODEC_ID_H263:
+                decoder_string = "h263.decoder";
+                break;
+            case AV_CODEC_ID_H264:
+                decoder_string = "h264.decoder";
+                break;
+            case AV_CODEC_ID_HEVC:
+                decoder_string = "hevc.decoder";
+                break;
+            case AV_CODEC_ID_VP8:
+                decoder_string = "vp8.decoder";
+                break;
+            case AV_CODEC_ID_VP9:
+                decoder_string = "vp9.decoder";
+                break;
+            default:
+                break;
+        }
+
+        if (mUtils->shouldEnableCodec(decoder_string, true)) ffmpeg_hwaccel_init(mCtx);
+    }
 
 #if CONFIG_VAAPI
     if (mCtx->hw_device_ctx
