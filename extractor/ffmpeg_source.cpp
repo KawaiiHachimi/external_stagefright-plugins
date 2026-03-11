@@ -115,10 +115,33 @@ off64_t FFSource::getSize()
 
 /////////////////////////////////////////////////////////////////
 
-static int android_open(URLContext *h, const char *url, int flags __unused)
+static int android_read_packet(void *opaque, uint8_t *buf, int buf_size)
 {
-    // the url in form of "android-source:<CDataSource Ptr>",
-    // the DataSourceBase Pointer passed by the ffmpeg extractor
+    FFSource* ffs = (FFSource *)opaque;
+    int ret = ffs->read(buf, buf_size);
+    return ret == 0 ? AVERROR_EOF : ret;
+}
+
+static int64_t android_seek_packet(void *opaque, int64_t offset, int whence)
+{
+    FFSource* ffs = (FFSource*)opaque;
+
+    if (whence == AVSEEK_SIZE) {
+        return ffs->getSize();
+    }
+
+    if (whence == SEEK_SET) {
+        ffs->seek(offset);
+        return offset;
+    }
+    
+    // ffsource only implements absolute seek, FFmpeg shouldn't use SEEK_CUR if 
+    // it's an absolute position seek, but we handle it just in case if needed.
+    return -1;
+}
+
+extern "C" AVIOContext *create_android_avio_context(const char *url)
+{
     CDataSource *source = NULL;
     char url_check[PATH_MAX] = {0};
 
@@ -126,110 +149,68 @@ static int android_open(URLContext *h, const char *url, int flags __unused)
 
     if (!url) {
         ALOGE("android url is null!");
-        return -1;
+        return NULL;
     }
 
     ALOGV("android open, url: %s", url);
     sscanf(url + strlen("android-source:"), "%p", &source);
     if(source == NULL){
         ALOGE("ffmpeg open data source error! (invalid source)");
-        return -1;
+        return NULL;
     }
 
-    snprintf(url_check, sizeof(url_check), "android-source:%p",
-                source);
+    snprintf(url_check, sizeof(url_check), "android-source:%p", source);
 
     if (strcmp(url_check, url) != 0) {
-
         char uri[PATH_MAX] = {0};
         if (!source->getUri(source->handle, uri, sizeof(uri))) {
             ALOGE("ffmpeg open data source error! (source uri)");
-            return -1;
+            return NULL;
         }
 
-        snprintf(url_check, sizeof(url_check), "android-source:%p|file:%s",
-                    source, uri);
+        snprintf(url_check, sizeof(url_check), "android-source:%p|file:%s", source, uri);
 
         if (strcmp(url_check, url) != 0) {
             ALOGE("ffmpeg open data source error! (url check)");
-            return -1;
+            return NULL;
         }
     }
 
     ALOGV("ffmpeg open android data source success, source ptr: %p", source);
 
-    reinterpret_cast<FFSource *>(h->priv_data)->set(source);
+    FFSource *ffs = new FFSource();
+    ffs->set(source);
 
-    ALOGV("android source open success");
-
-    return 0;
-}
-static int android_read(URLContext *h, unsigned char *buf, int size)
-{
-    FFSource* ffs = (FFSource *)h->priv_data;
-    return ffs->read(buf, size);
-}
-
-static int android_write(URLContext *h __unused, const unsigned char *buf __unused, int size __unused)
-{
-    return -1;
-}
-
-static int64_t android_seek(URLContext *h, int64_t pos, int whence)
-{
-    FFSource* ffs = (FFSource*)h->priv_data;
-
-    if (whence == AVSEEK_SIZE) {
-        return ffs->getSize();
+    int buf_size = 32768;
+    uint8_t *buf = (uint8_t *)av_malloc(buf_size);
+    if (!buf) {
+        delete ffs;
+        return NULL;
     }
 
-    ffs->seek(pos);
-    return 0;
+    // Allocate AVIOContext. AVIO_FLAG_READ indicates read-only.
+    AVIOContext *avioCtx = avio_alloc_context(buf, buf_size, 0, ffs, android_read_packet, NULL, android_seek_packet);
+    if (!avioCtx) {
+        av_free(buf);
+        delete ffs;
+        return NULL;
+    }
+
+    ALOGV("android AVIOContext open success");
+    return avioCtx;
 }
 
-static int android_close(URLContext *h)
+extern "C" void free_android_avio_context(AVIOContext *pb)
 {
-    ALOGV("android source close");
-    reinterpret_cast<FFSource *>(h->priv_data)->reset();
-    return 0;
-}
-
-static int android_get_handle(URLContext *h)
-{
-    return (intptr_t)h->priv_data;
-}
-
-static int android_check(URLContext *h, int mask)
-{
-    FFSource* ffs = (FFSource*)h->priv_data;
-
-    /* url_check does not guarantee url_open will be called
-     * (and actually it is not designed to do so)
-     * If url_open is not called before url_check called, ffs
-     * will be null, and we will assume everything is ok.
-     */
-    if (ffs && (ffs->init_check() < 0))
-        return AVERROR(EACCES); // FIXME
-
-    return (mask & AVIO_FLAG_READ);
-}
-
-extern "C" URLProtocol ff_android_protocol;
-
-__attribute__((constructor))
-static void ffmpeg_register_android_source()
-{
-    if (ff_android_protocol.name) return;
-
-    ff_android_protocol.name                = "android-source";
-    ff_android_protocol.url_open            = android_open;
-    ff_android_protocol.url_read            = android_read;
-    ff_android_protocol.url_write           = android_write;
-    ff_android_protocol.url_seek            = android_seek;
-    ff_android_protocol.url_close           = android_close;
-    ff_android_protocol.url_get_file_handle = android_get_handle;
-    ff_android_protocol.url_check           = android_check;
-    ff_android_protocol.priv_data_size      = sizeof(FFSource);
+    if (pb) {
+        FFSource *ffs = (FFSource *)pb->opaque;
+        if (ffs) {
+            ffs->reset();
+            delete ffs;
+        }
+        av_freep(&pb->buffer);
+        avio_context_free(&pb);
+    }
 }
 
 }  // namespace android

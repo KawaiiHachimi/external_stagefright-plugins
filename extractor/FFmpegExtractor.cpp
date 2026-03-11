@@ -38,6 +38,9 @@
 
 #include "FFmpegExtractor.h"
 
+extern "C" AVIOContext *create_android_avio_context(const char *url);
+extern "C" void free_android_avio_context(AVIOContext *pb);
+
 #define MAX_QUEUE_SIZE (40 * 1024 * 1024)
 #define MIN_AUDIOQ_SIZE (2 * 1024 * 1024)
 #define MIN_FRAMES 5
@@ -949,6 +952,23 @@ int FFmpegExtractor::initStreams()
         ret = -1;
         goto fail;
     }
+
+    if (strncmp(mFilename, "android-source:", 15) == 0) {
+        AVIOContext *pb = create_android_avio_context(mFilename);
+        if (pb) {
+            mFormatCtx->pb = pb;
+            mFormatCtx->flags |= AVFMT_FLAG_CUSTOM_IO;
+            // When custom IO is used, avformat_open_input might not use the url for format probing
+            // as effectively if the extension isn't clear, but we'll still pass the dummy filename.
+        } else {
+            ALOGE("failed to create android AVIOContext for: %s", mFilename);
+            avformat_free_context(mFormatCtx);
+            mFormatCtx = NULL;
+            ret = -1;
+            goto fail;
+        }
+    }
+
     mFormatCtx->interrupt_callback.callback = decodeInterruptCb;
     mFormatCtx->interrupt_callback.opaque = this;
     ALOGV("mFilename: %s", mFilename);
@@ -1058,7 +1078,11 @@ void FFmpegExtractor::deInitStreams()
         streamComponentClose(mVideoStreamIdx);
 
     if (mFormatCtx) {
+        AVIOContext *pb = mFormatCtx->pb;
         avformat_close_input(&mFormatCtx);
+        if (pb && strncmp(mFilename, "android-source:", 15) == 0) {
+             free_android_avio_context(pb);
+        }
     }
 }
 

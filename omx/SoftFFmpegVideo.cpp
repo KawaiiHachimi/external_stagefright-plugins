@@ -23,8 +23,6 @@
 #include "FFmpegComponents.h"
 #include "ffmpeg_hwaccel.h"
 extern "C" {
-#include <libavfilter/buffersink.h>
-#include <libavfilter/buffersrc.h>
 #include <libavutil/opt.h>
 }
 
@@ -85,9 +83,6 @@ SoftFFmpegVideo::SoftFFmpegVideo(
       mCodingType(codingType),
       mCodecAlreadyOpened(false),
       mCtx(NULL),
-      mFilterGraph(NULL),
-      mFilterSrcCtx(NULL),
-      mFilterSinkCtx(NULL),
       mImgConvertCtx(NULL),
       mFrame(NULL),
       mPacket(NULL),
@@ -151,11 +146,6 @@ status_t SoftFFmpegVideo::initDecoder(enum AVCodecID codecID) {
 
 void SoftFFmpegVideo::deInitDecoder() {
     ALOGD("%p deInitDecoder: %p", this, mCtx);
-    if (mFilterGraph) {
-        av_freep(&mFilterGraph->opaque);
-        avfilter_graph_free(&mFilterGraph);
-        mFilterSrcCtx = mFilterSinkCtx = NULL;
-    }
     if (mCtx) {
         if (avcodec_is_open(mCtx)) {
             avcodec_flush_buffers(mCtx);
@@ -560,6 +550,7 @@ int32_t SoftFFmpegVideo::decodeVideo() {
                 //don't send error to OMXCodec, skip!
                 ret = ERR_NO_FRM;
             } else {
+#if 0
                 // Check filter graph
                 if (mFilterGraph) {
                     FilterSettings *settings = (FilterSettings*)mFilterGraph->opaque;
@@ -700,6 +691,8 @@ filterend:
                 } else {
                     ret = ERR_OK;
                 }
+#endif
+                ret = ERR_OK;
             }
         }
     }

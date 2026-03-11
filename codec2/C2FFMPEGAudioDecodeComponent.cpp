@@ -649,6 +649,7 @@ void C2FFMPEGAudioDecodeComponent::process(
 
             std::shared_ptr<C2Buffer> buffer = createLinearBuffer(std::move(block), 0, len);
 
+#ifdef AV_CODEC_CAP_SUBFRAMES
             if (mCtx->codec->capabilities & AV_CODEC_CAP_SUBFRAMES) {
                 auto fillWork = [buffer, &work, this](const std::unique_ptr<C2Work>& clone) {
                     clone->worklets.front()->output.configUpdate = std::move(work->worklets.front()->output.configUpdate);
@@ -669,7 +670,9 @@ void C2FFMPEGAudioDecodeComponent::process(
 #endif
                 cloneAndSend(work->input.ordinal.frameIndex.peeku(), work, fillWork);
             }
-            else {
+            else
+#endif
+            {
                 work->worklets.front()->output.buffers.push_back(buffer);
                 if (mFrame->best_effort_timestamp != AV_NOPTS_VALUE) {
                     work->worklets.front()->output.ordinal.timestamp = mFrame->best_effort_timestamp;

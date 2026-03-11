@@ -1,0 +1,25 @@
+cc_library_shared {
+    name: "libffmpeg_utils",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: [
+        "ffmpeg_utils.cpp",
+        "ffmpeg_hwaccel.c",
+    ],
+    shared_libs: [
+        "libavcodec",
+        "libavutil",
+        "libcutils",
+        "liblog",
+    ],
+    export_include_dirs: ["."],
+    export_shared_lib_headers: ["libavcodec"],
+    cflags: [
+        "-D__STDC_CONSTANT_MACROS=1",
+        "-D__STDINT_LIMITS=1",
+    ],
+    // Workaround for inline assembly tricks in FFMPEG which don't play nice with Clang when included from C++
+    cppflags: [
+        "-DAVUTIL_ARM_INTREADWRITE_H",
+    ],
+}

@@ -1,0 +1,6 @@
+prebuilt_etc {
+    name: "media_codecs_ffmpeg.xml",
+    vendor: true,
+    compile_multilib: "64",
+    src: "media_codecs_ffmpeg.xml",
+}

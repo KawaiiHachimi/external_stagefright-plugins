@@ -23,7 +23,6 @@
 
 extern "C" {
 #include <libavcodec/avcodec.h>
-#include <libavfilter/avfilter.h>
 #include <libswscale/swscale.h>
 }
 
@@ -85,9 +84,6 @@ private:
     OMX_VIDEO_CODINGTYPE mCodingType;
     bool mCodecAlreadyOpened;
     AVCodecContext *mCtx;
-    AVFilterGraph *mFilterGraph;
-    AVFilterContext *mFilterSrcCtx;
-    AVFilterContext *mFilterSinkCtx;
     struct SwsContext *mImgConvertCtx;
     AVFrame *mFrame;
     AVPacket *mPacket;

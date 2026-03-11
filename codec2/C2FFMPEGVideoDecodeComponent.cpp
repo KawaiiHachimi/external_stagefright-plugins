@@ -26,8 +26,6 @@
 #include "C2FFMPEGVideoDecodeComponent.h"
 #include "ffmpeg_hwaccel.h"
 extern "C" {
-#include <libavfilter/buffersink.h>
-#include <libavfilter/buffersrc.h>
 #include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
 }
@@ -81,9 +79,6 @@ C2FFMPEGVideoDecodeComponent::C2FFMPEGVideoDecodeComponent(
       mIntf(intf),
       mCodecID(componentInfo->codecID),
       mCtx(NULL),
-      mFilterGraph(NULL),
-      mFilterSrcCtx(NULL),
-      mFilterSinkCtx(NULL),
       mImgConvertCtx(NULL),
       mFrame(NULL),
       mPacket(NULL),
@@ -270,11 +265,6 @@ c2_status_t C2FFMPEGVideoDecodeComponent::openDecoder() {
 
 void C2FFMPEGVideoDecodeComponent::deInitDecoder() {
     ALOGD("%p deInitDecoder: %p", this, mCtx);
-    if (mFilterGraph) {
-        av_freep(&mFilterGraph->opaque);
-        avfilter_graph_free(&mFilterGraph);
-        mFilterSrcCtx = mFilterSinkCtx = NULL;
-    }
     if (mCtx) {
         if (avcodec_is_open(mCtx)) {
             avcodec_flush_buffers(mCtx);
@@ -304,7 +294,6 @@ void C2FFMPEGVideoDecodeComponent::deInitDecoder() {
     }
     mEOSSignalled = false;
     mExtradataReady = false;
-    mFilterInitialized = false;
     mPendingWorkQueue.clear();
 #if CONFIG_VAAPI
     mBlockPool.reset();
@@ -376,6 +365,9 @@ c2_status_t C2FFMPEGVideoDecodeComponent::sendInputBuffer(
 }
 
 c2_status_t C2FFMPEGVideoDecodeComponent::deinterlaceFrame(bool* hasPicture) {
+    *hasPicture = true;
+    return C2_OK;
+#if 0
     int err = 0;
 
     // Check filter graph
@@ -555,6 +547,7 @@ filterend:
     }
 
     return C2_OK;
+#endif
 }
 
 #if CONFIG_VAAPI
@@ -724,12 +717,6 @@ c2_status_t C2FFMPEGVideoDecodeComponent::receiveFrame(bool* hasPicture) {
 #if DEBUG_FRAMES
                         ALOGD("receiveFrame: deinterlace indicator = %d", mDeinterlaceIndicator);
 #endif
-                    } else if (mFilterGraph && mDeinterlaceIndicator < 0) {
-                        ALOGW("receiveFrame: releasing deinterlace filter, as content is not interlaced");
-                        av_freep(&mFilterGraph->opaque);
-                        avfilter_graph_free(&mFilterGraph);
-                        mFilterSrcCtx = mFilterSinkCtx = NULL;
-                        mFilterInitialized = false;
                     }
                     if (mDeinterlaceMode != DEINTERLACE_MODE_NONE && mDeinterlaceIndicator > 0) {
                         bool canDeinterlaceInHW = false;
@@ -788,13 +775,6 @@ c2_status_t C2FFMPEGVideoDecodeComponent::receiveFrame(bool* hasPicture) {
 #if DEBUG_FRAMES
                 ALOGD("receiveFrame: deinterlace indicator = %d", mDeinterlaceIndicator);
 #endif
-            } else if (mFilterGraph && mDeinterlaceIndicator < 0) {
-                // Deinterlace filter was incorrectly initialized.
-                ALOGW("receiveFrame: releasing deinterlace filter, as content is not interlaced");
-                av_freep(&mFilterGraph->opaque);
-                avfilter_graph_free(&mFilterGraph);
-                mFilterSrcCtx = mFilterSinkCtx = NULL;
-                mFilterInitialized = false;
             }
             // Handle deinterlace and HW frame download
             // - if use HW deinterlace: deinterlace => download

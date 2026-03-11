@@ -32,7 +32,6 @@
 
 extern "C" {
 #include <libavcodec/avcodec.h>
-#include <libavfilter/avfilter.h>
 #include <libswscale/swscale.h>
 }
 
@@ -103,9 +102,6 @@ private:
     std::shared_ptr<C2FFMPEGVideoDecodeInterface> mIntf;
     enum AVCodecID mCodecID;
     AVCodecContext* mCtx;
-    AVFilterGraph *mFilterGraph;
-    AVFilterContext *mFilterSrcCtx;
-    AVFilterContext *mFilterSinkCtx;
     struct SwsContext *mImgConvertCtx;
     AVFrame* mFrame;
     AVPacket* mPacket;
@@ -113,7 +109,6 @@ private:
     bool mExtradataReady;
     bool mEOSSignalled;
     bool mUseDrmPrime;
-    bool mFilterInitialized;
     int mDeinterlaceMode;
     int mDeinterlaceIndicator;
     std::deque<PendingWork> mPendingWorkQueue;

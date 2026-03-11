@@ -1,0 +1,29 @@
+cc_library_shared {
+    name: "libffmpeg_omx",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: [
+        "FFmpegOMXPlugin.cpp",
+        "SoftFFmpegAudio.cpp",
+        "SoftFFmpegVideo.cpp",
+    ],
+    cflags: [
+        "-D__STDC_CONSTANT_MACROS=1",
+        "-D__STDINT_LIMITS=1",
+    ],
+    header_libs: [
+        "media_plugin_headers",
+    ],
+    shared_libs: [
+        "libavcodec",
+        "libavutil",
+        "libcutils",
+        "libffmpeg_utils",
+        "libswresample",
+        "liblog",
+        "libswscale",
+        "libstagefright_foundation",
+        "libstagefright_softomx",
+        "libutils",
+    ],
+}
